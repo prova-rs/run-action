@@ -41,25 +41,35 @@ Run specific files or directories (this bypasses the manifest):
 | `format` | `console` | `console` or `json` (JSONL event stream) |
 | `working-directory` | `.` | Directory to run `prova` from |
 | `args` | — | Extra arguments appended to the invocation |
-| `plugins` | — | Ad-hoc plugins, one `name = source` per line, layered over the manifest |
-| `cache-plugins` | `true` | Cache fetched git plugins across runs (`false` to disable) |
+| `packages` | — | Ad-hoc packages, one `name = source` per line, layered over the manifest |
+| `cache-packages` | `true` | Cache fetched git packages across runs (`false` to disable) |
+
+`plugins` and `cache-plugins` still work as deprecated spellings of the last two.
 
 The action also puts `prova` on `PATH`, so later steps in the same job can call it directly.
 
-## Plugins
+## Supply chain
 
-**Declare plugins in `prova.toml`, not here.** Prova fetches, pins, and caches them the same way
+- The release archive is checked against the `.sha256` file published beside it before anything
+  from it runs. A mismatch fails the job.
+- The one action this action calls, `actions/cache`, is pinned to a commit SHA. Pin this action the
+  same way if your policy requires it:
+  `uses: prova-rs/run-action@<commit-sha> # v1.x.y`.
+
+## Packages
+
+**Declare packages in `prova.toml`'s `[dependencies]`, not here.** Prova fetches, pins, and caches them the same way
 locally and in CI, so `prova` behaves identically everywhere — the whole point. This action needs
-*nothing* for declared plugins beyond running `prova`; it just adds a cache
-(`~/.cache/prova/plugins`, keyed on the manifest) so pinned plugins clone once and reuse across runs.
-Disable with `cache-plugins: false`.
+*nothing* for declared packages beyond running `prova`; it just adds a cache
+(`~/.cache/prova/plugins`, keyed on the manifest) so pinned packages clone once and reuse across runs.
+Disable with `cache-packages: false`.
 
-The `plugins:` input is an **escape hatch**, not a second place to declare dependencies — reach for
-it only when the plugin is a fact about *this CI job*, not the project:
+The `packages:` input is an **escape hatch**, not a second place to declare dependencies — reach for
+it only when the package is a fact about *this CI job*, not the project:
 
 - a **CI-only** capability you don't want every contributor to fetch locally (e.g. a nightly load
   test), or
-- a job that **generates its suite on the fly** and needs a plugin for the generated code (there's
+- a job that **generates its suite on the fly** and needs a package for the generated code (there's
   no committed manifest to hold it).
 
 Anything a contributor should also get when they run `prova` locally belongs in `prova.toml`. Used as
@@ -70,7 +80,7 @@ and layers over the manifest:
 - uses: prova-rs/run-action@v1
   with:
     profile: nightly
-    plugins: |
+    packages: |
       loadtest = acme/prova-loadtest@v2   # CI-only; not in prova.toml on purpose
 ```
 

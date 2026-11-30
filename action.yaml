@@ -38,16 +38,27 @@ inputs:
     description: Additional command-line arguments appended to the prova invocation.
     required: false
     default: ""
-  plugins:
+  packages:
     description: |
-      Ad-hoc plugins to register, one `name = source` per line, layered over the manifest.
-      Source is a path, a git URL, or an org/repo shorthand — e.g. `redis = acme/prova-redis@v1`.
+      Ad-hoc packages to add, one `name = source` per line, layered over the manifest (passed as
+      `--package name=source`). Source is a path, a git URL, or an org/repo shorthand — e.g.
+      `redis = acme/prova-redis@v1`.
+    required: false
+    default: ""
+  cache-packages:
+    description: Cache fetched git packages (~/.cache/prova/plugins) across runs. Set "false" to disable.
+    required: false
+    default: "true"
+  plugins:
+    description: Deprecated spelling of `packages`; both are honored.
+    deprecationMessage: "`plugins` is deprecated; use `packages`."
     required: false
     default: ""
   cache-plugins:
-    description: Cache fetched git plugins (~/.cache/prova/plugins) across runs. Set "false" to disable.
+    description: Deprecated spelling of `cache-packages`; when set, it wins.
+    deprecationMessage: "`cache-plugins` is deprecated; use `cache-packages`."
     required: false
-    default: "true"
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -79,21 +90,31 @@ runs:
         archive="${prefix}.tar.gz"
         echo "Downloading ${archive}"
         cd "${RUNNER_TEMP}"
-        curl --fail --silent --show-error -LO \
-          "https://github.com/prova-rs/prova/releases/download/${VERSION}/${archive}"
+        base="https://github.com/prova-rs/prova/releases/download/${VERSION}"
+        curl --fail --silent --show-error -LO "${base}/${archive}"
+        curl --fail --silent --show-error -LO "${base}/${archive}.sha256"
+        # Every release publishes a checksum beside the archive. Check it before anything from the
+        # download runs: a truncated or tampered archive fails the job here.
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256sum -c "${archive}.sha256"
+        else
+          shasum -a 256 -c "${archive}.sha256"
+        fi
         tar -xzf "${archive}"
         mv "./${prefix}/prova" .
         chmod +x ./prova
         # Put prova on PATH so later steps in the job can invoke it directly too.
         echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
 
-    # Reuse fetched git plugins across runs. Prova pins each plugin by ref and clones into
+    # Reuse fetched git packages across runs. Prova pins each package by ref and clones into
     # ~/.cache/prova/plugins (XDG cache, same path on Linux and macOS), so a warm cache skips the
-    # clone. Keyed on the manifest so a changed plugin pin invalidates it; restore-keys warm-starts
-    # from any prior cache so only the changed plugins re-fetch.
-    - name: Cache Prova plugins
-      if: ${{ inputs.cache-plugins == 'true' }}
-      uses: actions/cache@v4
+    # clone. Keyed on the manifest so a changed package pin invalidates it; restore-keys warm-starts
+    # from any prior cache so only the changed packages re-fetch.
+    - name: Cache Prova packages
+      if: ${{ (inputs.cache-plugins != '' && inputs.cache-plugins || inputs.cache-packages) == 'true' }}
+      # Pinned to a commit SHA so a repository that requires SHA-pinned actions can pin this action
+      # and know what it calls.
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.cache/prova/plugins
         key: prova-plugins-${{ runner.os }}-${{ hashFiles(format('{0}/prova.toml', inputs.working-directory), format('{0}/.prova.toml', inputs.working-directory), format('{0}/prova/prova.toml', inputs.working-directory), format('{0}/.prova/prova.toml', inputs.working-directory)) }}
@@ -110,7 +131,8 @@ runs:
         JOBS: ${{ inputs.jobs }}
         FORMAT: ${{ inputs.format }}
         EXTRA_ARGS: ${{ inputs.args }}
-        PLUGINS: ${{ inputs.plugins }}
+        PACKAGES: ${{ inputs.packages }}
+        LEGACY_PLUGINS: ${{ inputs.plugins }}
       run: |
         set -euo pipefail
 
@@ -126,13 +148,14 @@ runs:
         fi
         if [ -n "${JOBS}" ]; then flags+=(--jobs "${JOBS}"); fi
 
-        # Expand the `plugins` input (one `name = source` per line) into --plugin flags. Trim
-        # surrounding whitespace and normalize `name = source` to the `name=source` prova expects.
+        # Expand the `packages` input (and the deprecated `plugins`) — one `name = source` per
+        # line — into --package flags. Trim surrounding whitespace and normalize `name = source`
+        # to the `name=source` prova expects.
         while IFS= read -r line; do
           line="$(printf '%s' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
           [ -z "$line" ] && continue
-          flags+=(--plugin "$(printf '%s' "$line" | sed 's/[[:space:]]*=[[:space:]]*/=/')")
-        done <<< "${PLUGINS}"
+          flags+=(--package "$(printf '%s' "$line" | sed 's/[[:space:]]*=[[:space:]]*/=/')")
+        done <<< "$(printf '%s\n%s' "${PACKAGES}" "${LEGACY_PLUGINS}")"
 
         # Word-split PATHS and EXTRA_ARGS the way a shell command line would.
         "${RUNNER_TEMP}/prova" "${flags[@]}" ${EXTRA_ARGS} ${PATHS}
