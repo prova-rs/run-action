@@ -1,0 +1,3 @@
+[package]
+name        = "fixture"
+description = "A one-value package for run-action's packages-input test."

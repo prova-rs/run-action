@@ -120,3 +120,12 @@ jobs:
         with:
           profile: ci
 ```
+
+## Development
+
+The action proves itself with prova. `prova` at the repository root runs proofs that pull each
+`run:` script out of `action.yaml` and execute it with stand-ins for `uname`, `curl` and `prova`:
+platform detection, the checksum check (including a tampered archive), and how inputs become
+flags. The [Test](.github/workflows/test.yaml) workflow runs the same suite through the action
+(`uses: ./`) on Linux x86_64, Linux arm64 and macOS arm64, plus a pinned version, a suite that must
+fail, and the `packages` input.
