@@ -1,0 +1,73 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The action runs its own proof suite (prova.toml at the repo root): this job proves the real
+  # install on each runner the action supports, then the suite proves the install and run scripts
+  # in detail, including a tampered archive.
+  self-test:
+    name: Self-test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the action's proofs through the action
+        uses: ./
+        with:
+          profile: ci
+      - name: prova stays on PATH for later steps
+        run: prova --version
+
+  # An explicit version installs that release, not the default.
+  pinned-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          version: v0.30.13
+          paths: proofs/run.prova.lua
+      - name: the pinned release is the one on PATH
+        run: prova --version | grep -F 0.30.13
+
+  # A failing proof must fail the step. Without this, an action that always exits 0 looks green.
+  failing-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        uses: ./
+        continue-on-error: true
+        with:
+          working-directory: test/failing
+      - name: the step failed
+        if: steps.run.outcome != 'failure'
+        run: |
+          echo "::error::a failing proof must fail the action (outcome: ${{ steps.run.outcome }})"
+          exit 1
+
+  # The packages input reaches prova: the fixture suite declares no dependencies, so it passes
+  # only if `--package fixture=...` was passed. The deprecated `plugins` spelling is run too.
+  packages-input:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        input: [packages, plugins]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          working-directory: test/uses-package
+          cache-packages: "false"
+          packages: ${{ matrix.input == 'packages' && 'fixture = ../fixture-pkg' || '' }}
+          plugins: ${{ matrix.input == 'plugins' && 'fixture = ../fixture-pkg' || '' }}

@@ -1,0 +1,3 @@
+# A suite that must fail: CI runs the action on it and requires the step to fail.
+[run]
+proofs = ["checks"]

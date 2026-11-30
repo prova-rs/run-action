@@ -1,0 +1,12 @@
+# The action proves itself. These proofs pull each `run:` script out of action.yaml and execute it
+# with stand-ins for `uname`, `curl` and `prova`, so platform detection, the checksum check and
+# the input-to-flag mapping are tested on a laptop. CI then runs this same suite THROUGH the action
+# (`uses: ./`) on each runner type, which proves the real install end to end.
+[run]
+proofs = ["proofs"]
+
+[profiles.ci]
+must_run = ["bash"]
+
+[requires]
+prova = ">= 0.30"

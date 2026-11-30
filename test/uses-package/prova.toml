@@ -1,0 +1,3 @@
+# Declares no dependencies: `fixture` resolves only when the action's `packages:` input passes it.
+[run]
+proofs = ["checks"]
