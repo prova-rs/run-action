@@ -36,7 +36,7 @@ jobs:
     name: Update default and cut tags
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # the next patch tag is derived from the existing ones
 

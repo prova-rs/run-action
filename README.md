@@ -115,7 +115,7 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:secret@localhost:5432/orders
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: prova-rs/run-action@v1
         with:
           profile: ci

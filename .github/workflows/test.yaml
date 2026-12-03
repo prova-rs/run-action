@@ -20,7 +20,7 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run the action's proofs through the action
         uses: ./
         with:
@@ -32,7 +32,7 @@ jobs:
   pinned-version:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./
         with:
           version: v0.30.13
@@ -44,7 +44,7 @@ jobs:
   failing-suite:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: run
         uses: ./
         continue-on-error: true
@@ -64,7 +64,7 @@ jobs:
       matrix:
         input: [packages, plugins]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: ./
         with:
           working-directory: test/uses-package
