@@ -121,6 +121,17 @@ jobs:
           profile: ci
 ```
 
+## Design
+
+The action's behavior is specified in two design documents:
+
+- [Installing Prova](docs/design/installing.md): which release archive the action picks for the
+  runner, how it verifies the checksum, and which runners it refuses.
+- [Running the suite](docs/design/running.md): how the inputs become `prova`'s command line, and
+  how the suite's result becomes the step's result.
+
+Where this README and the design documents disagree, the design documents are the specification.
+
 ## Development
 
 The action proves itself with prova. `prova` at the repository root runs proofs that pull each
@@ -129,3 +140,18 @@ platform detection, the checksum check (including a tampered archive), and how i
 flags. The [Test](.github/workflows/test.yaml) workflow runs the same suite through the action
 (`uses: ./`) on Linux x86_64, Linux arm64 and macOS arm64, plus a pinned version, a suite that must
 fail, and the `packages` input.
+
+Each normative statement in the design documents carries a `<!-- claim: id -->` anchor, and each
+proof names the claims it proves with `covers`. The design documents are declared as Prova's spec
+source in `prova.toml`, which links the documents, the claims, and the proofs into one chain.
+
+From the repository root, use the following commands:
+
+- Run the proofs: `prova`
+- List claims that no proof covers: `prova owed`
+- List proofs that no claim backs: `prova specs backfill`
+
+When you change the action's behavior, update the design document first, then the proof that
+covers the claim, then `action.yaml`. In the Test workflow, each self-test job runs `prova attest`
+and `prova specs backfill` after the suite, so a claim without a passing proof, or a proof without a
+claim, fails the job.

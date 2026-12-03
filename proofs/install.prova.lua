@@ -4,6 +4,7 @@
 local action = dofile(prova.root .. "/proofs/action.lua")
 local INSTALL = action.script("Install Prova")
 local VERSION = "v9.9.9"
+local D = "docs/design/installing.md#"
 
 --- A sandbox: stand-in uname and curl, and a fake release for `platform-arch`.
 --- `tamper` corrupts the archive after its checksum is written; `no_sum` omits the checksum.
@@ -50,10 +51,14 @@ end
 
 for _, c in ipairs({
   { os = "Linux", arch = "x86_64", platform = "linux-x86_64" },
+  { os = "Linux", arch = "amd64", platform = "linux-x86_64" },
   { os = "Linux", arch = "aarch64", platform = "linux-arm64" },
+  { os = "Linux", arch = "arm64", platform = "linux-arm64" },
   { os = "Darwin", arch = "arm64", platform = "macos-arm64" },
 }) do
-  prova.test("installs the " .. c.platform .. " archive on " .. c.os .. "/" .. c.arch, function(t)
+  prova.test("installs the " .. c.platform .. " archive on " .. c.os .. "/" .. c.arch, {
+    covers = { D .. "archive-per-runner", D .. "release-url", D .. "prova-on-path" },
+  }, function(t)
     local r, runner, root, log = sandbox(t, c.os, c.arch, { platform = c.platform })
     t:expect(r.code, r.stdout .. r.stderr):equals(0)
     t:expect(log):contains("/releases/download/" .. VERSION .. "/prova-" .. VERSION .. "-" .. c.platform .. ".tar.gz")
@@ -63,34 +68,45 @@ for _, c in ipairs({
   end)
 end
 
-prova.test("a tampered archive fails the step and installs nothing", function(t)
+prova.test("a tampered archive fails the step and installs nothing", { covers = D .. "checksum-before-extract" }, function(t)
   local r, runner = sandbox(t, "Linux", "x86_64", { platform = "linux-x86_64", tamper = true })
   t:expect(r.code, "the step must fail on a checksum mismatch"):never():equals(0)
   t:expect(r.stdout .. r.stderr):contains("FAILED")
   t:expect(fs.exists(runner .. "/prova"), "nothing from the archive may land"):equals(false)
 end)
 
-prova.test("a missing checksum file fails the step", function(t)
+prova.test("a missing checksum file fails the step", { covers = D .. "checksum-required" }, function(t)
   local r, runner = sandbox(t, "Linux", "x86_64", { platform = "linux-x86_64", no_sum = true })
   t:expect(r.code):never():equals(0)
   t:expect(fs.exists(runner .. "/prova")):equals(false)
 end)
 
-prova.test("Intel macOS is refused: no archive is published for it", function(t)
+prova.test("Intel macOS is refused: no archive is published for it", { covers = D .. "intel-mac-refused" }, function(t)
   local r, _, _, log = sandbox(t, "Darwin", "x86_64")
   t:expect(r.code):equals(1)
   t:expect(r.stdout):contains("no macos-x86_64 archive")
   t:expect(log, "nothing is downloaded"):equals("")
 end)
 
-prova.test("an unsupported OS is refused", function(t)
-  local r = sandbox(t, "MINGW64_NT-10.0", "x86_64")
+prova.test("an unsupported OS is refused", { covers = D .. "unsupported-os-refused" }, function(t)
+  local r, _, _, log = sandbox(t, "MINGW64_NT-10.0", "x86_64")
   t:expect(r.code):equals(1)
   t:expect(r.stdout):contains("Linux and macOS runners only")
+  t:expect(log, "nothing is downloaded"):equals("")
+end)
+
+prova.test("an unsupported architecture is refused", { covers = D .. "unsupported-arch-refused" }, function(t)
+  local r, _, _, log = sandbox(t, "Linux", "riscv64")
+  t:expect(r.code):equals(1)
+  t:expect(r.stdout):contains("unsupported runner architecture riscv64")
+  t:expect(log, "nothing is downloaded"):equals("")
 end)
 
 -- The real release, through real curl and uname: the one proof that needs the network.
-prova.test("installs a real release from GitHub", { requires = { "internet" } }, function(t)
+prova.test("installs a real release from GitHub", {
+  requires = { "internet" },
+  covers = D .. "release-layout",
+}, function(t)
   local root = t:tempdir()
   fs.mkdir(root .. "/runner")
   local r = action.run(INSTALL, root .. "/nobin", {

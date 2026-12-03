@@ -11,7 +11,7 @@ permissions:
 jobs:
   # The action runs its own proof suite (prova.toml at the repo root): this job proves the real
   # install on each runner the action supports, then the suite proves the install and run scripts
-  # in detail, including a tampered archive.
+  # in detail, including a tampered archive, and the gates check the suite against the design docs.
   self-test:
     name: Self-test (${{ matrix.os }})
     strategy:
@@ -27,6 +27,13 @@ jobs:
           profile: ci
       - name: prova stays on PATH for later steps
         run: prova --version
+      # The design docs are the spec (docs/design/): every claim there must be evidenced by a
+      # proof that passed in the run above, and every proof must be backed by a claim. The run
+      # above is manifest-driven, so its record in .prova/var/ holds the whole suite.
+      - name: Every claim proven
+        run: prova attest
+      - name: Every proof backed by a claim
+        run: prova specs backfill
 
   # An explicit version installs that release, not the default.
   pinned-version:
