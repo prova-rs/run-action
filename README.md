@@ -43,10 +43,31 @@ Run specific files or directories (this bypasses the manifest):
 | `args` | — | Extra arguments appended to the invocation |
 | `packages` | — | Ad-hoc packages, one `name = source` per line, layered over the manifest |
 | `cache-packages` | `true` | Cache fetched git packages across runs (`false` to disable) |
+| `upload` | `false` | `true` uploads the JUnit files and run record, after a red run too |
+| `upload-name` | `prova-results-<job>-<os>-<arch>` | The artifact's name |
+| `upload-path` | `.prova/var/*.xml`, `.prova/var/last-run.json` | What to upload, one path or glob per line |
 
 `plugins` and `cache-plugins` still work as deprecated spellings of the last two.
 
 The action also puts `prova` on `PATH`, so later steps in the same job can call it directly.
+
+## Uploading the results
+
+Set `upload: "true"` and the action uploads the run's JUnit files and run record
+(`.prova/var/*.xml` and `.prova/var/last-run.json` under `working-directory`) as a workflow
+artifact, whether the suite passed or failed. The job still fails when the suite does.
+
+```yaml
+- uses: prova-rs/run-action@v1
+  with:
+    profile: ci
+    upload: "true"
+```
+
+The artifact is named `prova-results-<job>-<os>-<arch>`; set `upload-name` when matrix legs share a
+job and a runner type, and `upload-path` (one path or glob per line) to upload something else.
+To gate on claims across several jobs, download each job's record and pass it to
+`prova attest --record <path>`.
 
 ## Supply chain
 
