@@ -63,6 +63,38 @@ jobs:
           echo "::error::a failing proof must fail the action (outcome: ${{ steps.run.outcome }})"
           exit 1
 
+  # `upload: "true"` uploads the results after a red run too, and the action still fails: the
+  # failing fixture runs with the upload on, and the next job downloads what it left.
+  upload-on-red:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: run
+        uses: ./
+        continue-on-error: true
+        with:
+          working-directory: test/failing
+          upload: "true"
+          upload-name: upload-on-red
+      - name: the step still failed
+        if: steps.run.outcome != 'failure'
+        run: |
+          echo "::error::an upload must not turn a red run green (outcome: ${{ steps.run.outcome }})"
+          exit 1
+
+  upload-on-red-downloaded:
+    needs: upload-on-red
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: upload-on-red
+          path: results
+      - name: the red run's record was uploaded
+        run: |
+          find results -type f
+          test -n "$(find results -name last-run.json)"
+
   # The packages input reaches prova: the fixture suite declares no dependencies, so it passes
   # only if `--package fixture=...` was passed. The deprecated `plugins` spelling is run too.
   packages-input:

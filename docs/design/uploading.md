@@ -1,0 +1,39 @@
+# Uploading the results
+
+This document describes how the action uploads a run's results as a workflow artifact, so a
+workflow needs no `actions/upload-artifact` step of its own. For how the run itself is built, see
+[Running the suite](running.md).
+
+Each normative statement carries a `<!-- claim: id -->` anchor. A proof in `proofs/upload.prova.lua`
+names the claims it discharges with `covers`.
+
+## When it uploads
+
+<!-- claim: upload-off-by-default -->
+Nothing is uploaded unless the `upload` input is `"true"`. Both upload steps are conditioned on it,
+so a workflow that doesn't ask behaves as it did before the input existed.
+
+<!-- claim: upload-runs-on-red -->
+With `upload` set, the upload steps run whether or not "Run Prova" passed: each is conditioned on
+`always()`. A red run is the one whose results are needed. The action's result is still the run's:
+an upload that succeeds after a red run doesn't turn the action green.
+
+## What it uploads, and as what
+
+<!-- claim: default-artifact-name -->
+The artifact is named `prova-results-<job>-<os>-<arch>` unless `upload-name` is set, so two jobs, or
+two runner types of one job, never collide. Legs of a matrix that share a job and a runner type set
+`upload-name` themselves.
+
+<!-- claim: default-upload-paths -->
+Unless `upload-path` is set, the action uploads `<working-directory>/.prova/var/*.xml` (the JUnit
+files prova and its deputies write) and `<working-directory>/.prova/var/last-run.json` (the run
+record `prova attest` reads).
+
+<!-- claim: upload-inputs-override -->
+A set `upload-name` or `upload-path` is used as given. `upload-path` takes one path or glob per line.
+
+<!-- claim: hidden-files-included -->
+The upload includes hidden files, because `.prova/` is a hidden directory and `upload-artifact`
+leaves those out by default. A run that left nothing to upload warns rather than failing, and the
+upload action is pinned to a commit SHA.

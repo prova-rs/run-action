@@ -59,6 +59,25 @@ inputs:
     deprecationMessage: "`cache-plugins` is deprecated; use `cache-packages`."
     required: false
     default: ""
+  upload:
+    description: >-
+      Set "true" to upload the run's results as a workflow artifact, whether the suite passed or
+      failed: the JUnit files and the run record prova writes under `.prova/var/`. A red run is when
+      they are needed.
+    required: false
+    default: "false"
+  upload-name:
+    description: >-
+      The artifact's name. Defaults to `prova-results-<job>-<os>-<arch>`, unique per job and runner;
+      set it in a matrix whose legs share a job and a runner type.
+    required: false
+    default: ""
+  upload-path:
+    description: >-
+      What to upload, one path or glob per line, relative to the repository root. Defaults to
+      `<working-directory>/.prova/var/*.xml` and `<working-directory>/.prova/var/last-run.json`.
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -159,3 +178,45 @@ runs:
 
         # Word-split PATHS and EXTRA_ARGS the way a shell command line would.
         "${RUNNER_TEMP}/prova" "${flags[@]}" ${EXTRA_ARGS} ${PATHS}
+
+    # The results, uploaded whether or not the suite passed: `always()` runs these after a red "Run
+    # Prova", and the action's result stays that step's. Off unless `upload` is "true".
+    - name: Resolve the upload
+      id: upload
+      if: ${{ always() && inputs.upload == 'true' }}
+      shell: bash
+      env:
+        NAME: ${{ inputs.upload-name }}
+        UPLOAD_PATH: ${{ inputs.upload-path }}
+        WORKDIR: ${{ inputs.working-directory }}
+        JOB: ${{ github.job }}
+        OS: ${{ runner.os }}
+        ARCH: ${{ runner.arch }}
+      run: |
+        set -euo pipefail
+
+        name="${NAME:-prova-results-${JOB}-${OS}-${ARCH}}"
+        if [ -n "${UPLOAD_PATH}" ]; then
+          paths="${UPLOAD_PATH}"
+        else
+          var="${WORKDIR%/}/.prova/var"
+          paths="$(printf '%s\n%s' "${var}/*.xml" "${var}/last-run.json")"
+        fi
+        {
+          echo "name=${name}"
+          echo "path<<PROVA_UPLOAD_PATHS"
+          printf '%s\n' "${paths}"
+          echo "PROVA_UPLOAD_PATHS"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Upload the results
+      if: ${{ always() && inputs.upload == 'true' }}
+      # Pinned to a commit SHA, as the cache step is.
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ${{ steps.upload.outputs.name }}
+        path: ${{ steps.upload.outputs.path }}
+        # `.prova/` is a hidden directory, which upload-artifact leaves out by default.
+        include-hidden-files: true
+        # A run that never started (an install that failed) has nothing to upload: say so, don't fail.
+        if-no-files-found: warn
