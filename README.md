@@ -46,6 +46,7 @@ Run specific files or directories (this bypasses the manifest):
 | `upload` | `false` | `true` uploads the JUnit files and run record, after a red run too |
 | `upload-name` | `prova-results-<job>-<os>-<arch>` | The artifact's name |
 | `upload-path` | `.prova/var/*.xml`, `.prova/var/last-run.json` | What to upload, one path or glob per line |
+| `retention-days` | the repository's default | How many days the artifact is kept |
 
 `plugins` and `cache-plugins` still work as deprecated spellings of the last two.
 
@@ -68,6 +69,12 @@ The artifact is named `prova-results-<job>-<os>-<arch>`; set `upload-name` when 
 job and a runner type, and `upload-path` (one path or glob per line) to upload something else.
 To gate on claims across several jobs, download each job's record and pass it to
 `prova attest --record <path>`.
+Set `retention-days` to keep the artifact longer or shorter than the repository's default.
+
+After every run, passed or failed, the action appends a "prova evidence" table to the job summary:
+the verdict, the commit and tree the run was for, and its run id, read from the run record. A red
+run whose every failure is infra reads `infra: rerun`. With `upload` on, the table also names the
+artifact and how long it is kept.
 
 ## Supply chain
 

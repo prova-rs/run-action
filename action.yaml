@@ -78,6 +78,11 @@ inputs:
       `<working-directory>/.prova/var/*.xml` and `<working-directory>/.prova/var/last-run.json`.
     required: false
     default: ""
+  retention-days:
+    description: >-
+      How many days the uploaded artifact is kept. Empty keeps the repository's default retention.
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -220,3 +225,45 @@ runs:
         include-hidden-files: true
         # A run that never started (an install that failed) has nothing to upload: say so, don't fail.
         if-no-files-found: warn
+        # 0 is upload-artifact's "the repository's default".
+        retention-days: ${{ inputs.retention-days || 0 }}
+
+    # What a reviewer or an auditor needs without opening the log, appended to the job summary after
+    # prova's own tally: the verdict, the commit and tree it was for, the run, and where its results
+    # went. A run whose every failure is infra says "infra: rerun". Runs after a red run too.
+    - name: Summarize the evidence
+      if: ${{ always() }}
+      shell: bash
+      env:
+        WORKDIR: ${{ inputs.working-directory }}
+        UPLOAD: ${{ inputs.upload }}
+        UPLOAD_NAME: ${{ steps.upload.outputs.name }}
+        RETENTION: ${{ inputs.retention-days }}
+      run: |
+        set -uo pipefail
+
+        record="${WORKDIR%/}/.prova/var/last-run.json"
+        {
+          echo
+          echo "#### prova evidence"
+          echo
+          if [ ! -f "${record}" ]; then
+            echo "No run record: prova did not finish a run (\`${record}\` is absent)."
+          else
+            jq -r '
+              (.failures // {}) as $f
+              | ([$f[] | .cause] | length > 0 and all(. == "infra")) as $infra
+              | (if .verdict == "red" and $infra and (.summary.flaky // 0) == 0
+                   and (.summary.failed // 0) == ($f | length)
+                 then "infra: rerun" else (.verdict // "unknown") end) as $verdict
+              | "| verdict | commit | tree | run |",
+                "|---|---|---|---|",
+                "| \($verdict) | `\(.commit // "not recorded")` | `\(.tree // "none")` | `\(.run_id // "none")` |"
+            ' "${record}"
+          fi
+          if [ "${UPLOAD}" = "true" ] && [ -n "${UPLOAD_NAME}" ]; then
+            echo
+            if [ -n "${RETENTION}" ]; then kept="${RETENTION} days"; else kept="the repository's default retention"; fi
+            echo "Results: artifact \`${UPLOAD_NAME}\`, kept for ${kept}."
+          fi
+        } >> "${GITHUB_STEP_SUMMARY}"
