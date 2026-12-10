@@ -37,3 +37,19 @@ A set `upload-name` or `upload-path` is used as given. `upload-path` takes one p
 The upload includes hidden files, because `.prova/` is a hidden directory and `upload-artifact`
 leaves those out by default. A run that left nothing to upload warns rather than failing, and the
 upload action is pinned to a commit SHA.
+
+## Retention
+
+<!-- claim: retention-days -->
+`retention-days` sets how many days the uploaded artifact is kept. Empty, the default, keeps the
+repository's default retention.
+
+## The evidence in the job summary
+
+<!-- claim: evidence-summary -->
+After the run, whether it passed or failed, the action appends a "prova evidence" table to the job
+summary, read from the run record (`.prova/var/last-run.json`): the verdict, the commit and tree the
+run was for, and its run id. The verdict is the record's (`green`, `red`, `flaky`), except that a red
+run whose every failure is infra, with nothing flaky, reads `infra: rerun`. A record from a prova
+older than 0.30.25 has no commit, which reads `not recorded`. With `upload` on, it also names the
+artifact and how long it is kept. A run that left no record says so.
