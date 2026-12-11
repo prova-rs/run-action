@@ -9,9 +9,15 @@ names the claims it discharges with `covers`.
 
 ## When it uploads
 
-<!-- claim: upload-off-by-default -->
-Nothing is uploaded unless the `upload` input is `"true"`. Both upload steps are conditioned on it,
-so a workflow that doesn't ask behaves as it did before the input existed.
+<!-- claim: upload-auto-by-default -->
+`upload` is `"auto"` by default: the results are uploaded when the installed prova is 0.30.25 or
+newer, the first release that masks secret values in its JUnit files and run record. An older
+prova, or one whose version can't be read, uploads nothing and says why in a notice. A build suffix
+(`0.30.25+dev.…`) is read as its release.
+
+<!-- claim: upload-true-and-false -->
+`"true"` uploads whatever prova's version, and `"false"` never uploads. Any other value is refused
+by name.
 
 <!-- claim: upload-runs-on-red -->
 With `upload` set, the upload steps run whether or not "Run Prova" passed: each is conditioned on

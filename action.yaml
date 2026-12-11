@@ -61,11 +61,13 @@ inputs:
     default: ""
   upload:
     description: >-
-      Set "true" to upload the run's results as a workflow artifact, whether the suite passed or
+      Whether to upload the run's results as a workflow artifact, whether the suite passed or
       failed: the JUnit files and the run record prova writes under `.prova/var/`. A red run is when
-      they are needed.
+      they are needed. "auto" (the default) uploads when the installed prova is 0.30.25 or newer,
+      the first to mask secret values in what it writes; "true" uploads whatever the version;
+      "false" never uploads.
     required: false
-    default: "false"
+    default: "auto"
   upload-name:
     description: >-
       The artifact's name. Defaults to `prova-results-<job>-<os>-<arch>`, unique per job and runner;
@@ -185,12 +187,15 @@ runs:
         "${RUNNER_TEMP}/prova" "${flags[@]}" ${EXTRA_ARGS} ${PATHS}
 
     # The results, uploaded whether or not the suite passed: `always()` runs these after a red "Run
-    # Prova", and the action's result stays that step's. Off unless `upload` is "true".
+    # Prova", and the action's result stays that step's. "auto" uploads only from a prova that masks
+    # secret values in its artifacts (0.30.25 and newer); the step says `enabled` either way.
     - name: Resolve the upload
       id: upload
-      if: ${{ always() && inputs.upload == 'true' }}
+      if: ${{ always() && inputs.upload != 'false' }}
       shell: bash
       env:
+        UPLOAD: ${{ inputs.upload }}
+        PROVA: ${{ runner.temp }}/prova
         NAME: ${{ inputs.upload-name }}
         UPLOAD_PATH: ${{ inputs.upload-path }}
         WORKDIR: ${{ inputs.working-directory }}
@@ -199,6 +204,38 @@ runs:
         ARCH: ${{ runner.arch }}
       run: |
         set -euo pipefail
+
+        # The first release that masks secret values in its JUnit files and run record.
+        floor=0.30.25
+        at_least() { # at_least <version> <floor>: numeric, part by part; a build suffix is ignored.
+          local IFS=.
+          local -a a=(${1%%[-+]*}) b=(${2})
+          local i
+          for i in 0 1 2; do
+            if ((10#${a[i]:-0} != 10#${b[i]:-0})); then ((10#${a[i]:-0} > 10#${b[i]:-0})); return; fi
+          done
+        }
+        case "${UPLOAD}" in
+          true) enabled=true ;;
+          auto)
+            version="$("${PROVA}" --version 2>/dev/null | awk '{print $2}')" || version=""
+            if [ -z "${version}" ]; then
+              enabled=false
+              echo "::notice::Not uploading: no installed prova to read a version from."
+            elif [[ ! "${version}" =~ ^[0-9]+(\.[0-9]+)*([-+].*)?$ ]]; then
+              enabled=false
+              echo "::notice::Not uploading: prova's version '${version}' isn't one this action reads."
+            elif at_least "${version}" "${floor}"; then
+              enabled=true
+            else
+              enabled=false
+              echo "::notice::Not uploading: prova ${version} doesn't mask secret values in its artifacts (${floor} does). Set upload: \"true\" to upload anyway."
+            fi
+            ;;
+          *) echo "::error::upload must be \"auto\", \"true\" or \"false\", not \"${UPLOAD}\""; exit 1 ;;
+        esac
+        echo "enabled=${enabled}" >> "$GITHUB_OUTPUT"
+        [ "${enabled}" = true ] || exit 0
 
         name="${NAME:-prova-results-${JOB}-${OS}-${ARCH}}"
         if [ -n "${UPLOAD_PATH}" ]; then
@@ -215,7 +252,7 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
     - name: Upload the results
-      if: ${{ always() && inputs.upload == 'true' }}
+      if: ${{ always() && steps.upload.outputs.enabled == 'true' }}
       # Pinned to a commit SHA, as the cache step is.
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
@@ -236,7 +273,7 @@ runs:
       shell: bash
       env:
         WORKDIR: ${{ inputs.working-directory }}
-        UPLOAD: ${{ inputs.upload }}
+        UPLOAD: ${{ steps.upload.outputs.enabled }}
         UPLOAD_NAME: ${{ steps.upload.outputs.name }}
         RETENTION: ${{ inputs.retention-days }}
       run: |
