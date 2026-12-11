@@ -62,8 +62,8 @@ inputs:
   upload:
     description: >-
       Whether to upload the run's results as a workflow artifact, whether the suite passed or
-      failed: the JUnit files and the run record prova writes under `.prova/var/`. A red run is when
-      they are needed. "auto" (the default) uploads when the installed prova is 0.30.25 or newer,
+      failed: the run record prova writes at `.prova/var/last-run.json` (add a JUnit report with
+      `upload-path`). A red run is when they are needed. "auto" (the default) uploads when the installed prova is 0.30.25 or newer,
       the first to mask secret values in what it writes; "true" uploads whatever the version;
       "false" never uploads.
     required: false
@@ -78,7 +78,8 @@ inputs:
   upload-path:
     description: >-
       What to upload, one path or glob per line, relative to the repository root. Defaults to
-      `<working-directory>/.prova/var/*.xml` and `<working-directory>/.prova/var/last-run.json`.
+      `<working-directory>/.prova/var/last-run.json`, the run record. prova writes JUnit only where
+      `--junit` or the manifest's `junit` key says, so name that path here to upload it too.
     required: false
     default: ""
   retention-days:
@@ -249,7 +250,7 @@ runs:
           paths="${UPLOAD_PATH}"
         else
           var="${WORKDIR%/}/.prova/var"
-          paths="$(printf '%s\n%s' "${var}/*.xml" "${var}/last-run.json")"
+          paths="${var}/last-run.json"
         fi
         {
           echo "name=${name}"
@@ -287,12 +288,16 @@ runs:
         set -uo pipefail
 
         record="${WORKDIR%/}/.prova/var/last-run.json"
+        have_jq=true
+        command -v jq >/dev/null 2>&1 || have_jq=false
         {
           echo
           echo "#### prova evidence"
           echo
           if [ ! -f "${record}" ]; then
             echo "No run record: prova did not finish a run (\`${record}\` is absent)."
+          elif [ "${have_jq}" != true ]; then
+            echo "No jq on this runner to read the run record (\`${record}\`); install jq for the table."
           else
             jq -r '
               (.failures // {}) as $f

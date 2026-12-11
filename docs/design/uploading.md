@@ -11,7 +11,7 @@ names the claims it discharges with `covers`.
 
 <!-- claim: upload-auto-by-default -->
 `upload` is `"auto"` by default: the results are uploaded when the installed prova is 0.30.25 or
-newer, the first release that masks secret values in its JUnit files and run record. An older
+newer, the first release that masks secret values in its run record and JUnit report. An older
 prova, or one whose version can't be read, uploads nothing and says why in a notice. A build suffix
 (`0.30.25+dev.…`) is read as its release.
 
@@ -33,9 +33,10 @@ runner types of one job, or two legs on one runner type never collide. A run wit
 one name can't be read by name, and with upload on by default every matrix would make one.
 
 <!-- claim: default-upload-paths -->
-Unless `upload-path` is set, the action uploads `<working-directory>/.prova/var/*.xml` (the JUnit
-files prova and its deputies write) and `<working-directory>/.prova/var/last-run.json` (the run
-record `prova attest` reads).
+Unless `upload-path` is set, the action uploads `<working-directory>/.prova/var/last-run.json`, the
+run record `prova attest` reads. prova writes a JUnit report only where `--junit` or the manifest's
+`junit` key says, and the action passes no `--junit` (it would override the manifest's), so a JUnit
+report is uploaded by naming its path in `upload-path`.
 
 <!-- claim: upload-inputs-override -->
 A set `upload-name` or `upload-path` is used as given. `upload-path` takes one path or glob per line.
@@ -59,4 +60,5 @@ summary, read from the run record (`.prova/var/last-run.json`): the verdict, the
 run was for, and its run id. The verdict is the record's (`green`, `red`, `flaky`), except that a red
 run whose every failure is infra, with nothing flaky, reads `infra: rerun`. A record from a prova
 older than 0.30.25 has no commit, which reads `not recorded`. With `upload` on, it also names the
-artifact and how long it is kept. A run that left no record says so.
+artifact and how long it is kept. A run that left no record says so, and so does a runner with no
+`jq` to read it.

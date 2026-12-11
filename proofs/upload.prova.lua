@@ -94,12 +94,11 @@ prova.test("the default name is unique per job, runner type and matrix leg", { c
   t:expect(resolved(t, { NAME = "mine", LEG = "1", LEGS = "2" }).name, "a set name is used as given"):equals("mine")
 end)
 
-prova.test("the default paths are the JUnit files and the run record under the working directory", {
+prova.test("the default path is the run record under the working directory", {
   covers = D .. "default-upload-paths",
 }, function(t)
-  t:expect(resolved(t).path):equals("./.prova/var/*.xml\n./.prova/var/last-run.json")
-  t:expect(resolved(t, { WORKDIR = "test/failing/" }).path)
-    :equals("test/failing/.prova/var/*.xml\ntest/failing/.prova/var/last-run.json")
+  t:expect(resolved(t).path):equals("./.prova/var/last-run.json")
+  t:expect(resolved(t, { WORKDIR = "test/failing/" }).path):equals("test/failing/.prova/var/last-run.json")
 end)
 
 prova.test("a set name and paths are used as given", { covers = D .. "upload-inputs-override" }, function(t)
@@ -183,4 +182,27 @@ prova.test("the summary names the artifact when uploading, and says when no reco
   t:expect(default):contains("kept for the repository's default retention.")
   t:expect(summarized(t, rec("green")), "no upload, no artifact line"):never():contains("Results: artifact")
   t:expect(summarized(t, nil)):contains("No run record")
+end)
+
+prova.test("with no jq on the runner, the summary says so rather than printing a broken table", {
+  covers = D .. "evidence-summary",
+}, function(t)
+  -- A PATH of only the commands the script needs besides jq.
+  calls = calls + 1
+  local bin = t:tempdir() .. "/nojq" .. calls
+  fs.mkdir(bin)
+  for _, c in ipairs({ "bash", "cat", "dirname" }) do
+    local where = shell.run({ "bash", "-c", "command -v " .. c }).stdout:gsub("%s+$", "")
+    if where ~= "" then shell.run({ "ln", "-s", where, bin .. "/" .. c }, { check = true }) end
+  end
+  local dir = t:tempdir() .. "/nojq-run" .. calls
+  fs.mkdir(dir .. "/.prova/var")
+  fs.write(dir .. "/.prova/var/last-run.json", json.encode(rec("green")))
+  local r = shell.run({ bin .. "/bash", "-c", SUMMARIZE }, { env = {
+    PATH = bin, WORKDIR = dir, UPLOAD = "false", UPLOAD_NAME = "", RETENTION = "",
+    GITHUB_STEP_SUMMARY = dir .. "/summary.md" } })
+  t:expect(r.code, r.stdout .. r.stderr):equals(0)
+  local text = fs.read(dir .. "/summary.md")
+  t:expect(text):contains("No jq on this runner")
+  t:expect(text):never():contains("| verdict |")
 end)
