@@ -20,6 +20,7 @@ local function resolved(t, inputs)
   local dir = t:tempdir() .. "/" .. calls
   fs.mkdir(dir)
   local env = {
+    UPLOAD = "true", PROVA = dir .. "/no-prova",
     NAME = "", UPLOAD_PATH = "", WORKDIR = ".", JOB = "test", OS = "Linux", ARCH = "X64",
     GITHUB_OUTPUT = dir .. "/out",
   }
@@ -27,20 +28,59 @@ local function resolved(t, inputs)
   local r = action.run(RESOLVE, dir .. "/none", env)
   t:expect(r.code, r.stdout .. r.stderr):equals(0)
   local text = fs.read(dir .. "/out")
-  local out = { name = text:match("name=([^\n]*)") }
+  local out = { name = text:match("\nname=([^\n]*)"), enabled = text:match("enabled=([^\n]*)"), said = r.stdout }
   out.path = text:match("path<<PROVA_UPLOAD_PATHS\n(.-)\nPROVA_UPLOAD_PATHS")
   return out
 end
 
-prova.test("both upload steps run only when upload is true, and after a red run too", {
-  covers = { D .. "upload-off-by-default", D .. "upload-runs-on-red" },
+prova.test("upload is auto by default; the upload runs only when resolved on, and after a red run too", {
+  covers = { D .. "upload-auto-by-default", D .. "upload-runs-on-red" },
 }, function(t)
-  t:expect(action.action.inputs.upload.default, "off unless asked"):equals("false")
-  for _, name in ipairs({ "Resolve the upload", "Upload the results" }) do
-    local cond = find(name)["if"]
-    t:expect(cond, name .. " is conditioned on the input"):contains("inputs.upload == 'true'")
-    t:expect(cond, name .. " runs after a failed step"):contains("always()")
+  t:expect(action.action.inputs.upload.default):equals("auto")
+  t:expect(find("Resolve the upload")["if"]):equals("${{ always() && inputs.upload != 'false' }}")
+  t:expect(find("Upload the results")["if"]):equals("${{ always() && steps.upload.outputs.enabled == 'true' }}")
+  t:expect(find("Summarize the evidence").env.UPLOAD, "the summary says what was resolved"):equals("${{ steps.upload.outputs.enabled }}")
+end)
+
+--- A stand-in prova that prints this version line.
+local function prova_saying(t, line)
+  calls = calls + 1
+  local bin = t:tempdir() .. "/bin" .. calls
+  return action.shim(bin, "prova", "echo '" .. line .. "'")
+end
+
+prova.test("auto uploads from prova 0.30.25 or newer, the first that masks its artifacts", {
+  covers = D .. "upload-auto-by-default",
+}, function(t)
+  for _, v in ipairs({ "0.30.25", "0.30.26", "0.31.0", "1.0.0", "0.30.25+dev.43d8a343b", "0.30.100" }) do
+    local out = resolved(t, { UPLOAD = "auto", PROVA = prova_saying(t, "prova " .. v) })
+    t:expect(out.enabled, v):equals("true")
+    t:expect(out.name, v):equals("prova-results-test-Linux-X64")
   end
+  for _, v in ipairs({ "0.30.24", "0.30.24+dev.1", "0.29.99", "0.9.30" }) do
+    local out = resolved(t, { UPLOAD = "auto", PROVA = prova_saying(t, "prova " .. v) })
+    t:expect(out.enabled, v):equals("false")
+    t:expect(out.name, v .. ": nothing resolved"):equals(nil)
+    t:expect(out.said, v):contains("doesn't mask secret values")
+  end
+  local none = resolved(t, { UPLOAD = "auto" })
+  t:expect(none.enabled, "no prova installed"):equals("false")
+  t:expect(none.said):contains("no installed prova")
+  local odd = resolved(t, { UPLOAD = "auto", PROVA = prova_saying(t, "prova nightly") })
+  t:expect(odd.enabled, "an unreadable version"):equals("false")
+end)
+
+prova.test("true uploads from any prova, and a value other than auto, true or false is refused", {
+  covers = D .. "upload-true-and-false",
+}, function(t)
+  local old = resolved(t, { UPLOAD = "true", PROVA = prova_saying(t, "prova 0.30.13") })
+  t:expect(old.enabled):equals("true")
+  t:expect(old.name):equals("prova-results-test-Linux-X64")
+  local dir = t:tempdir() .. "/bad"
+  fs.mkdir(dir)
+  local r = action.run(RESOLVE, dir .. "/none", { UPLOAD = "yes", PROVA = "/none", GITHUB_OUTPUT = dir .. "/out" })
+  t:expect(r.code):equals(1)
+  t:expect(r.stdout):contains('upload must be "auto", "true" or "false", not "yes"')
 end)
 
 prova.test("the default name is unique per job and runner type", { covers = D .. "default-artifact-name" }, function(t)
