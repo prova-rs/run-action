@@ -70,8 +70,9 @@ inputs:
     default: "auto"
   upload-name:
     description: >-
-      The artifact's name. Defaults to `prova-results-<job>-<os>-<arch>`, unique per job and runner;
-      set it in a matrix whose legs share a job and a runner type.
+      The artifact's name. Defaults to `prova-results-<job>-<os>-<arch>`, and in a matrix
+      `prova-results-<job>-<os>-<arch>-<leg>`, the leg's `strategy.job-index`: unique per job, runner
+      and leg.
     required: false
     default: ""
   upload-path:
@@ -202,6 +203,8 @@ runs:
         JOB: ${{ github.job }}
         OS: ${{ runner.os }}
         ARCH: ${{ runner.arch }}
+        LEG: ${{ strategy.job-index }}
+        LEGS: ${{ strategy.job-total }}
       run: |
         set -euo pipefail
 
@@ -237,7 +240,11 @@ runs:
         echo "enabled=${enabled}" >> "$GITHUB_OUTPUT"
         [ "${enabled}" = true ] || exit 0
 
-        name="${NAME:-prova-results-${JOB}-${OS}-${ARCH}}"
+        # A matrix's legs share a job and often a runner: each leg's default name carries its index,
+        # or two uploads under one name leave the run with two artifacts a reader can't tell apart.
+        leg=""
+        if [ "${LEGS:-1}" -gt 1 ] 2>/dev/null; then leg="-${LEG}"; fi
+        name="${NAME:-prova-results-${JOB}-${OS}-${ARCH}${leg}}"
         if [ -n "${UPLOAD_PATH}" ]; then
           paths="${UPLOAD_PATH}"
         else
