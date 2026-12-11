@@ -44,7 +44,7 @@ Run specific files or directories (this bypasses the manifest):
 | `packages` | — | Ad-hoc packages, one `name = source` per line, layered over the manifest |
 | `cache-packages` | `true` | Cache fetched git packages across runs (`false` to disable) |
 | `upload` | `auto` | Upload the JUnit files and run record, after a red run too: `auto` from prova 0.30.25 on, `true` always, `false` never |
-| `upload-name` | `prova-results-<job>-<os>-<arch>` | The artifact's name |
+| `upload-name` | `prova-results-<job>-<os>-<arch>`, plus `-<leg>` in a matrix | The artifact's name |
 | `upload-path` | `.prova/var/*.xml`, `.prova/var/last-run.json` | What to upload, one path or glob per line |
 | `retention-days` | the repository's default | How many days the artifact is kept |
 
@@ -69,8 +69,9 @@ masks secret values in what it writes; with an older `version` it uploads nothin
     upload: "false"
 ```
 
-The artifact is named `prova-results-<job>-<os>-<arch>`; set `upload-name` when matrix legs share a
-job and a runner type, and `upload-path` (one path or glob per line) to upload something else.
+The artifact is named `prova-results-<job>-<os>-<arch>`, and a matrix leg appends its
+`strategy.job-index` (`-0`, `-1`, …). Set `upload-name` for a name of your own, and `upload-path`
+(one path or glob per line) to upload something else.
 To gate on claims across several jobs, download each job's record and pass it to
 `prova attest --record <path>`.
 Set `retention-days` to keep the artifact longer or shorter than the repository's default.

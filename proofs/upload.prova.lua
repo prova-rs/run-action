@@ -83,8 +83,15 @@ prova.test("true uploads from any prova, and a value other than auto, true or fa
   t:expect(r.stdout):contains('upload must be "auto", "true" or "false", not "yes"')
 end)
 
-prova.test("the default name is unique per job and runner type", { covers = D .. "default-artifact-name" }, function(t)
+prova.test("the default name is unique per job, runner type and matrix leg", { covers = D .. "default-artifact-name" }, function(t)
   t:expect(resolved(t, { JOB = "prova", OS = "Linux", ARCH = "ARM64" }).name):equals("prova-results-prova-Linux-ARM64")
+  t:expect(resolved(t, { JOB = "prova", OS = "Linux", ARCH = "X64", LEG = "0", LEGS = "1" }).name, "a job with no matrix")
+    :equals("prova-results-prova-Linux-X64")
+  local a = resolved(t, { JOB = "prova", OS = "Linux", ARCH = "X64", LEG = "0", LEGS = "2" }).name
+  local b = resolved(t, { JOB = "prova", OS = "Linux", ARCH = "X64", LEG = "1", LEGS = "2" }).name
+  t:expect(a):equals("prova-results-prova-Linux-X64-0")
+  t:expect(b, "two legs on one runner type"):equals("prova-results-prova-Linux-X64-1")
+  t:expect(resolved(t, { NAME = "mine", LEG = "1", LEGS = "2" }).name, "a set name is used as given"):equals("mine")
 end)
 
 prova.test("the default paths are the JUnit files and the run record under the working directory", {

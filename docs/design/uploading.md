@@ -27,9 +27,10 @@ an upload that succeeds after a red run doesn't turn the action green.
 ## What it uploads, and as what
 
 <!-- claim: default-artifact-name -->
-The artifact is named `prova-results-<job>-<os>-<arch>` unless `upload-name` is set, so two jobs, or
-two runner types of one job, never collide. Legs of a matrix that share a job and a runner type set
-`upload-name` themselves.
+The artifact is named `prova-results-<job>-<os>-<arch>` unless `upload-name` is set, and a leg of a
+matrix appends its `strategy.job-index` (`prova-results-<job>-<os>-<arch>-<leg>`), so two jobs, two
+runner types of one job, or two legs on one runner type never collide. A run with two artifacts of
+one name can't be read by name, and with upload on by default every matrix would make one.
 
 <!-- claim: default-upload-paths -->
 Unless `upload-path` is set, the action uploads `<working-directory>/.prova/var/*.xml` (the JUnit
