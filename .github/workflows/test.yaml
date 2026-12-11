@@ -76,6 +76,11 @@ jobs:
           working-directory: test/failing
           upload: "true"
           upload-name: upload-on-red
+          # The README's recipe: a JUnit report named by --junit, uploaded beside the record.
+          args: --junit report.xml
+          upload-path: |
+            test/failing/.prova/var/last-run.json
+            test/failing/report.xml
       - name: the step still failed
         if: steps.run.outcome != 'failure'
         run: |
@@ -90,10 +95,13 @@ jobs:
         with:
           name: upload-on-red
           path: results
-      - name: the red run's record was uploaded
+      - name: the red run's record and JUnit report were uploaded, and nothing else
         run: |
-          find results -type f
-          test -n "$(find results -name last-run.json)"
+          set -euo pipefail
+          find results -type f | sort
+          test "$(find results -type f | wc -l)" -eq 2
+          jq -e '.verdict == "red"' "$(find results -name last-run.json)"
+          grep -q '<testsuite' "$(find results -name report.xml)"
 
   # The packages input reaches prova: the fixture suite declares no dependencies, so it passes
   # only if `--package fixture=...` was passed. The deprecated `plugins` spelling is run too.
